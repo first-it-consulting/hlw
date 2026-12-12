@@ -39,7 +39,8 @@ vet:
 # Everything CI checks, locally
 check: fmt vet test
 
-# Cross-compile every platform into dist/, with checksums
+# Cross-compile every platform into dist/, with checksums. The tarball carries
+# the binary plus assets/ (agent integrations the installer sets up).
 dist:
 	rm -rf dist && mkdir -p dist
 	@for platform in $(PLATFORMS); do \
@@ -47,8 +48,9 @@ dist:
 		echo "building $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch \
 			go build -ldflags="$(LDFLAGS) -s -w" -o dist/$(BINARY_NAME) . || exit 1; \
-		tar -czf dist/$(BINARY_NAME)-$(VERSION)-$$os-$$arch.tar.gz -C dist $(BINARY_NAME) || exit 1; \
-		rm -f dist/$(BINARY_NAME); \
+		mkdir -p dist/stage && cp dist/$(BINARY_NAME) dist/stage/ && cp -R assets dist/stage/assets || exit 1; \
+		tar -czf dist/$(BINARY_NAME)-$(VERSION)-$$os-$$arch.tar.gz -C dist/stage $(BINARY_NAME) assets || exit 1; \
+		rm -rf dist/stage dist/$(BINARY_NAME); \
 	done
 	@cd dist && shasum -a 256 *.tar.gz > checksums.txt
 	@echo "---"; cat dist/checksums.txt

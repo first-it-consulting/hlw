@@ -145,3 +145,48 @@ if ! command -v hlw >/dev/null 2>&1; then
   warn "hlw not on PATH yet. Add $HLW_PREFIX to your PATH, e.g.:"
   warn "    export PATH=\"\$PATH:$HLW_PREFIX\""
 fi
+
+# --- agent integrations -------------------------------------------------------
+# When an agent hlw can launch is installed, set up the pieces it needs so
+# "hlw launch <harness>" works without manual configuration. Every step is
+# idempotent, backs up a changed file, and can be skipped with
+# HLW_NO_AGENT_SETUP=1. Nothing here touches shell startup files.
+setup_agents() {
+  local assets="$1"
+
+  if [ "${HLW_NO_AGENT_SETUP:-0}" = "1" ]; then
+    log "HLW_NO_AGENT_SETUP=1; skipping agent integrations"
+    return 0
+  fi
+
+  # pi: dynamic mlx-serve provider extension. pi resolves --model provider/id
+  # against its own registry, so the extension registers whatever the
+  # mlx-serve endpoint serves at startup.
+  if command -v pi >/dev/null 2>&1; then
+    install_asset "$assets/pi/hlw-mlx-serve.ts" "${HOME:-}/.pi/agent/extensions/hlw-mlx-serve.ts" "pi extension"
+  fi
+
+  # opencode: same idea as a plugin; its config hook registers the provider.
+  if command -v opencode >/dev/null 2>&1; then
+    install_asset "$assets/opencode/hlw-mlx-serve.ts" "${HOME:-}/.config/opencode/plugin/hlw-mlx-serve.ts" "opencode plugin"
+  fi
+}
+
+# install_asset SRC DEST LABEL — copy SRC to DEST unless identical; back up a
+# changed existing file.
+install_asset() {
+  local src="$1" dest="$2" label="$3"
+  [ -f "$src" ] || return 0
+  mkdir -p "$(dirname "$dest")"
+  if [ -f "$dest" ] && cmp -s "$src" "$dest"; then
+    log "$label already up to date"
+    return 0
+  fi
+  if [ -f "$dest" ]; then
+    cp "$dest" "$dest.bak-$(date +%s)"
+  fi
+  install -m 0644 "$src" "$dest"
+  log "installed $label to $dest"
+}
+
+setup_agents "$TMP/assets"
