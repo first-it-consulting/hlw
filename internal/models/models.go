@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	neturl "net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,6 +23,19 @@ type Model struct {
 	// it. vLLM and oMLX report max_model_len; others report context_length.
 	MaxModelLen   int `json:"max_model_len,omitempty"`
 	ContextLength int `json:"context_length,omitempty"`
+
+	// Capabilities the endpoint reports for the model (mlx-serve lists
+	// "chat", "tool_use", ...). Empty when the endpoint does not report any.
+	Capabilities []string `json:"capabilities,omitempty"`
+}
+
+// ServesChat reports whether the endpoint says the model can do chat. An
+// endpoint that reports no capabilities at all is assumed to serve chat.
+func (m Model) ServesChat() bool {
+	if len(m.Capabilities) == 0 {
+		return true
+	}
+	return slices.Contains(m.Capabilities, "chat")
 }
 
 // Find returns the model with the given id.

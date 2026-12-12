@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/first-it-consulting/hlw/internal/models"
 )
 
 func TestLoadConfig_Success(t *testing.T) {
@@ -550,5 +552,50 @@ func TestSettingsJSONCarriesResolvedEnvAndModel(t *testing.T) {
 		if got.Env[k] != v {
 			t.Errorf("env[%s] = %q, want %q", k, got.Env[k], v)
 		}
+	}
+}
+
+func TestApplyModelListRecordsFetchedIds(t *testing.T) {
+	h := HarnessConfig{Executable: "dsh", ModelListEnvVar: "DSH_MODELS"}
+	h.ApplyModelList(&models.ModelList{Models: []models.Model{
+		{ID: "a/model-one", ContextLength: 262144},
+		{ID: "b/model-two"},
+	}})
+	if got := h.EnvVars["DSH_MODELS"]; got != "a/model-one:262144,b/model-two" {
+		t.Errorf("DSH_MODELS = %q, want %q", got, "a/model-one:262144,b/model-two")
+	}
+}
+
+func TestApplyModelListSkipsNonChatModels(t *testing.T) {
+	h := HarnessConfig{Executable: "dsh", ModelListEnvVar: "DSH_MODELS"}
+	h.ApplyModelList(&models.ModelList{Models: []models.Model{
+		{ID: "chat/model", Capabilities: []string{"chat", "tool_use"}},
+		{ID: "tts/model", Capabilities: []string{"text_to_speech"}},
+	}})
+	if got := h.EnvVars["DSH_MODELS"]; got != "chat/model" {
+		t.Errorf("DSH_MODELS = %q, want %q", got, "chat/model")
+	}
+}
+
+func TestApplyModelListNoOpsWithoutOptInOrList(t *testing.T) {
+	h := HarnessConfig{Executable: "dsh"}
+	h.ApplyModelList(&models.ModelList{Models: []models.Model{{ID: "x"}}})
+	if len(h.EnvVars) != 0 {
+		t.Errorf("env vars set without modelListEnvVar: %v", h.EnvVars)
+	}
+	h2 := HarnessConfig{Executable: "dsh", ModelListEnvVar: "DSH_MODELS"}
+	h2.ApplyModelList(nil)
+	if len(h2.EnvVars) != 0 {
+		t.Errorf("env vars set for nil list: %v", h2.EnvVars)
+	}
+}
+
+func TestValidateConfig_ModelListEnvVarNeedsListSource(t *testing.T) {
+	cfg := &RootConfig{Harnesses: map[string]HarnessConfig{
+		"dsh-mlxs": {Executable: "dsh", ModelListEnvVar: "DSH_MODELS"},
+	}}
+	err := ValidateConfig(cfg)
+	if err == nil || !strings.Contains(err.Error(), "modelListEnvVar needs endpoint or modelURL") {
+		t.Errorf("ValidateConfig() = %v, want modelListEnvVar needs endpoint or modelURL", err)
 	}
 }

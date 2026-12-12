@@ -7,7 +7,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/first-it-consulting/hlw/internal/models"
 )
 
 var testConfigPath string
@@ -41,6 +44,14 @@ type HarnessConfig struct {
 	// here. Without it the model list is fetched unauthenticated: there is no
 	// implicit token lookup.
 	ModelAuthToken string `json:"modelAuthToken,omitempty"`
+
+	// ModelListEnvVar names an environment variable that receives the fetched
+	// model ids, comma-separated, for agents that read their model list from
+	// the environment instead of a registry (dsh's cordis patch does). The
+	// variable is set only when the list was fetched successfully; agents
+	// then always see the models the endpoint serves at launch time, even
+	// when the server's model set changes between launches.
+	ModelListEnvVar string `json:"modelListEnvVar,omitempty"`
 
 	Description string `json:"description,omitempty"`
 
@@ -150,6 +161,9 @@ func validateHarness(name string, harness *HarnessConfig) error {
 		}
 		if len(harness.ModelArgs) > 0 {
 			return fmt.Errorf("harness %q: modelArgs needs endpoint or modelURL to be set", name)
+		}
+		if harness.ModelListEnvVar != "" {
+			return fmt.Errorf("harness %q: modelListEnvVar needs endpoint or modelURL to be set", name)
 		}
 	}
 	for _, arg := range harness.ModelArgs {
@@ -348,6 +362,37 @@ func expandPlaceholders(arg string, vars map[string]string) (string, bool) {
 		return value
 	})
 	return out, complete
+}
+
+// ApplyModelList records the fetched model ids in the harness environment,
+// comma-separated, for harnesses that read their model list from the
+// environment (ModelListEnvVar). No-op when the harness opts out or the list
+// is missing, so a failed fetch leaves the variable unset.
+func (h *HarnessConfig) ApplyModelList(list *models.ModelList) {
+	if list == nil || h.ModelListEnvVar == "" {
+		return
+	}
+	ids := make([]string, 0, len(list.Models))
+	for _, m := range list.Models {
+		// Only chat-capable models: an endpoint that reports capabilities
+		// (mlx-serve) also lists TTS, image and embedding models, which no
+		// chat agent can serve.
+		if !m.ServesChat() {
+			continue
+		}
+		// "id:contextWindow" when the endpoint reports one, so the agent can
+		// size its context handling per model; plain id otherwise.
+		if cw := m.ContextWindow(); cw > 0 {
+			ids = append(ids, m.ID+":"+strconv.Itoa(cw))
+		} else {
+			ids = append(ids, m.ID)
+		}
+	}
+	// A harness that declares no envVars unmarshals to a nil map.
+	if h.EnvVars == nil {
+		h.EnvVars = map[string]string{}
+	}
+	h.EnvVars[h.ModelListEnvVar] = strings.Join(ids, ",")
 }
 
 // ApplyModel records the selected model in the harness environment, for

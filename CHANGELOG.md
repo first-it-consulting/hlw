@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-12
+
+### Added
+
+- `modelListEnvVar` harness option: the fetched model ids (chat-capable only,
+  as `id:contextWindow` pairs, comma-separated) are exported to the named
+  environment variable, so agents that read their model list from the
+  environment (dsh's cordis patch) always see the models the endpoint serves
+  at launch time instead of a hardcoded map.
+
 ## [0.1.6] - 2026-12-12
 
 ### Added
