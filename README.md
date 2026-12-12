@@ -57,6 +57,27 @@ Dry-run to inspect without installing:
 curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash --dry-run
 ```
 
+### Agent integrations
+
+The installer also sets up optional integrations for agents it finds on your
+`PATH`, so `hlw launch` works without manual configuration:
+
+- **pi** — installs `assets/pi/hlw-mlx-serve.ts` to
+  `~/.pi/agent/extensions/`. pi resolves `--model provider/id` against its own
+  registry, so this extension fetches the model list from the mlx-serve
+  endpoint (`pi-mlxs` harness endpoint in your hlw config, or
+  `$HLW_MLX_SERVE_ENDPOINT`, or `http://127.0.0.1:11234`) at startup and
+  registers every chat-capable model as the `mlx-serve` provider. Models
+  loaded on the server appear in pi automatically; the API key is read from
+  `$MLX_SERVE_KEY` at request time and never stored.
+- **opencode** — installs `assets/opencode/hlw-mlx-serve.ts` to
+  `~/.config/opencode/plugin/`. Same idea: a plugin whose config hook fetches
+  the model list (from the `opencode-mlxs` harness endpoint) and registers the
+  `mlx-serve` provider dynamically.
+
+Steps are idempotent and back up a changed file; skip them with
+`HLW_NO_AGENT_SETUP=1`. Nothing touches your shell startup files.
+
 ### From source
 
 ```bash

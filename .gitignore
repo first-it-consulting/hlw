@@ -10,6 +10,8 @@
 *.out
 hlw
 hlw-*
+# ...except the agent-integration assets, which are source and must be tracked
+!assets/**
 dist/
 
 # Go

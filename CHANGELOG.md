@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-12
+
+### Added
+
+- Agent integrations in the installer and release tarballs: when `pi` or
+  `opencode` is on `PATH`, the installer sets up a dynamic `mlx-serve`
+  provider for it, so `hlw launch pi-mlxs` / `hlw launch opencode-mlxs`
+  resolve models without manual configuration. Both agents resolve
+  `--model provider/id` against their own registry; the shipped extension
+  (pi) and plugin (opencode) fetch the model list from the mlx-serve
+  endpoint at startup and register every chat-capable model. The endpoint
+  comes from `$HLW_MLX_SERVE_ENDPOINT`, the matching harness entry in the
+  hlw config, or `http://127.0.0.1:11234`; the API key is read from
+  `$MLX_SERVE_KEY` and never stored. Setup steps are idempotent, back up a
+  changed file, and can be skipped with `HLW_NO_AGENT_SETUP=1`.
+
 ## [0.1.5] - 2026-11-19
 
 ### Added
