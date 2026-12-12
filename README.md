@@ -294,6 +294,7 @@ validation is in [`config.schema.json`](config.schema.json).
 | `modelEnvVars` | array | No | Env vars set to the selected model id |
 | `modelArgs` | array | No | Args appended after `args`, with placeholders substituted |
 | `modelAuthToken` | string | No | Bearer token for the model-list request; supports `{{env:NAME}}`. Omitted means unauthenticated |
+| `modelListEnvVar` | string | No | Env var that receives the fetched model ids (chat-capable, as `id:contextWindow`, comma-separated), for agents that read their model list from the environment instead of a registry |
 | `description` | string | No | Optional description of the harness |
 | `envViaSettings` | bool | No | Claude Code only: also pass `envVars` and the selected model as a `--settings` file, so they win over `~/.claude/settings.json` and project settings |
 

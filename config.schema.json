@@ -79,6 +79,10 @@
         "modelAuthToken": {
           "type": "string",
           "description": "Bearer token sent when fetching the model list. Supports {{env:NAME}} so the secret can live in the environment rather than this file. Omitted means the request is sent unauthenticated - there is no implicit token lookup."
+        },
+        "modelListEnvVar": {
+          "type": "string",
+          "description": "Name of an environment variable that receives the fetched model ids, comma-separated, for agents that read their model list from the environment (e.g. dsh's cordis patch). Set only when the model list was fetched successfully; requires endpoint or modelURL."
         }
       }
     }

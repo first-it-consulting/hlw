@@ -77,6 +77,9 @@ Example:
 				}
 				fmt.Println("Continuing without model selection...")
 			} else {
+				// Agents that read their model list from the environment get
+				// the ids the endpoint serves right now, not a hardcoded map.
+				h.ApplyModelList(modelList)
 				model, rest, fromArg := takeModelArg(modelList.Models, userArgs)
 				userArgs = rest
 				if fromArg {
