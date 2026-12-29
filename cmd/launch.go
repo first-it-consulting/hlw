@@ -80,13 +80,22 @@ Example:
 				// Agents that read their model list from the environment get
 				// the ids the endpoint serves right now, not a hardcoded map.
 				h.ApplyModelList(modelList)
-				model, rest, fromArg := takeModelArg(modelList.Models, userArgs)
+				choices := modelList.Models
+				if h.MixedModels {
+					choices = withClaudeModels(choices)
+				}
+				model, rest, fromArg := takeModelArg(choices, userArgs)
 				userArgs = rest
 				if fromArg {
 					fmt.Printf("Model from argument: %s\n\n", model.ID)
 				}
-				if !fromArg {
-					model, err = models.SelectModel(modelList.Models)
+				// With mixedModels Claude Code can start without a
+				// choice, so do not ask where the answer is already given or
+				// nobody can answer ("hlw launch claude-mix -p ..." in a script).
+				if h.MixedModels && !fromArg && (hasModelFlag(userArgs) || !models.Interactive()) {
+					model = claudeDefault
+				} else if !fromArg {
+					model, err = models.SelectModel(choices)
 					if errors.Is(err, models.ErrSelectionCanceled) {
 						fmt.Println("Canceled.")
 						os.Exit(130)
@@ -97,13 +106,15 @@ Example:
 					fmt.Printf("Selected model: %s\n\n", model.ID)
 				}
 
-				// Harnesses that take their model through the environment.
-				h.ApplyModel(model.ID)
+				if model.ID != claudeDefault.ID || !h.MixedModels {
+					// Harnesses that take their model through the environment.
+					h.ApplyModel(model.ID)
 
-				// Values available to modelArgs placeholders.
-				modelVars[config.PlaceholderModel] = model.ID
-				if cw := model.ContextWindow(); cw > 0 {
-					modelVars[config.PlaceholderContextWindow] = strconv.Itoa(cw)
+					// Values available to modelArgs placeholders.
+					modelVars[config.PlaceholderModel] = model.ID
+					if cw := model.ContextWindow(); cw > 0 {
+						modelVars[config.PlaceholderContextWindow] = strconv.Itoa(cw)
+					}
 				}
 			}
 		}
@@ -120,9 +131,10 @@ Example:
 		allArgs := h.CombinedArgs(modelVars, userArgs)
 
 		// Claude Code lets the env block of its own settings files override
-		// the process environment. A --settings file outranks those.
+		// the process environment. A --settings file outranks those. The same
+		// file carries the /model rows of mixedModels.
 		cleanup := func() {}
-		if h.EnvViaSettings {
+		if h.NeedsSettingsFile() {
 			path, done, err := writeSettingsFile(h)
 			if err != nil {
 				return err
@@ -159,6 +171,35 @@ Example:
 
 		return nil
 	},
+}
+
+// claudeDefault stands for launching without --model, so Claude Code uses the
+// model the user normally starts with.
+var claudeDefault = models.Model{ID: "claude", DisplayName: "your default Claude model"}
+
+// withClaudeModels puts Claude Code's own models in front of the endpoint's
+// chat models. The aliases always name the current version of each family.
+func withClaudeModels(endpoint []models.Model) []models.Model {
+	choices := []models.Model{
+		claudeDefault,
+		{ID: "opus", DisplayName: "Claude"},
+		{ID: "sonnet", DisplayName: "Claude"},
+		{ID: "haiku", DisplayName: "Claude"},
+		{ID: "fable", DisplayName: "Claude"},
+	}
+	for _, m := range endpoint {
+		if m.ServesChat() {
+			choices = append(choices, m)
+		}
+	}
+	return choices
+}
+
+// hasModelFlag reports whether the user already passes --model to the agent.
+func hasModelFlag(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return a == "--model" || strings.HasPrefix(a, "--model=")
+	})
 }
 
 // completeHarnesses offers the configured harness names, annotated with their
@@ -305,7 +346,7 @@ func printConflictList(w io.Writer, conflicts map[string][]string) {
 	}
 }
 
-// writeSettingsFile writes the harness env as a Claude Code settings file and
+// writeSettingsFile writes h.SettingsJSON as a Claude Code settings file and
 // returns its path and a function that removes it. A file, not inline JSON,
 // keeps tokens out of the process list.
 func writeSettingsFile(h *config.HarnessConfig) (string, func(), error) {

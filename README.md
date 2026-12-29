@@ -297,6 +297,8 @@ validation is in [`config.schema.json`](config.schema.json).
 | `modelListEnvVar` | string | No | Env var that receives the fetched model ids (chat-capable, as `id:contextWindow`, comma-separated), for agents that read their model list from the environment instead of a registry |
 | `description` | string | No | Optional description of the harness |
 | `envViaSettings` | bool | No | Claude Code only: also pass `envVars` and the selected model as a `--settings` file, so they win over `~/.claude/settings.json` and project settings |
+| `unsetEnvVars` | array | No | Inherited environment variables to remove before launching the agent |
+| `mixedModels` | bool | No | Claude Code only: add the endpoint's chat models to Claude Code's `/model` picker, and Claude's own models to the picker at launch |
 
 ### Model list formats
 
@@ -739,6 +741,29 @@ warns when your user settings override the launch.
   }
 }
 ```
+
+**Claude's own models next to others in one session.** Claude Code has one base
+URL per process, so this needs a gateway that routes by model name, such as
+[llm-gateway-proxy](https://github.com/first-it-consulting/llm-gateway-proxy).
+Without `ANTHROPIC_AUTH_TOKEN`, Claude Code keeps using its own login and sends
+it to the base URL, so only use a gateway you run yourself on this machine:
+
+```json
+"claude-mix": {
+  "executable": "claude",
+  "endpoint": "http://127.0.0.1:8082",
+  "envVars": { "ANTHROPIC_BASE_URL": "{{endpoint}}" },
+  "unsetEnvVars": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+  "mixedModels": true,
+  "modelArgs": ["--model", "{{model}}"]
+}
+```
+
+`hlw launch claude-mix` asks for the model to start with, Claude's or the
+gateway's; `hlw launch claude-mix <model>` skips the question. Without a
+terminal, or with `--model`, it does not ask. All models are also in `/model`, to
+switch during the session. There, press `s` to use a model for this session only: Enter also saves it
+as the default for new sessions, and a plain `claude` cannot reach it.
 
 **Claude Code under a company (managed) policy.** Organisations can deploy a
 managed settings file: on macOS

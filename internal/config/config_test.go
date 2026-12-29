@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -597,5 +598,87 @@ func TestValidateConfig_ModelListEnvVarNeedsListSource(t *testing.T) {
 	err := ValidateConfig(cfg)
 	if err == nil || !strings.Contains(err.Error(), "modelListEnvVar needs endpoint or modelURL") {
 		t.Errorf("ValidateConfig() = %v, want modelListEnvVar needs endpoint or modelURL", err)
+	}
+}
+
+func TestMixedModelsListsChatModels(t *testing.T) {
+	h := HarnessConfig{
+		Executable:  "claude",
+		Endpoint:    "http://127.0.0.1:8082",
+		EnvVars:     map[string]string{"SECRET_TOKEN": "s3cret"},
+		MixedModels: true,
+	}
+	if h.NeedsSettingsFile() {
+		t.Error("no settings file expected before a model list was fetched")
+	}
+	h.ApplyModelList(&models.ModelList{Models: []models.Model{
+		{ID: "mlxs/org/Long-Name-4bit", Alias: "short", ContextLength: 262144, Capabilities: []string{"chat"}},
+		{ID: "mlxs/org/tts", Capabilities: []string{"audio"}},
+		{ID: "litellm/claude/qwen"},
+		{ID: "litellm/a/same"},
+		{ID: "litellm/b/same"},
+	}})
+	if !h.NeedsSettingsFile() {
+		t.Fatal("expected a settings file")
+	}
+	data, err := h.SettingsJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"modelPicker": map[string]any{"options": []any{
+		map[string]any{"model": "mlxs/org/Long-Name-4bit", "label": "short (mlxs)", "description": "262k context"},
+		map[string]any{"model": "litellm/claude/qwen", "label": "qwen (litellm)"},
+		map[string]any{"model": "litellm/a/same", "label": "litellm/a/same"},
+		map[string]any{"model": "litellm/b/same", "label": "litellm/b/same"},
+	}}}
+	// Exact match: without envViaSettings the env stays out of the file, and
+	// the built-in Claude rows are not replaced.
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("settings = %v, want %v", got, want)
+	}
+}
+
+func TestBuildEnvRemovesUnsetEnvVars(t *testing.T) {
+	t.Setenv("HLW_TEST_DROP", "x")
+	t.Setenv("HLW_TEST_DROP_NOT", "y")
+	h := HarnessConfig{Executable: "claude", UnsetEnvVars: []string{"HLW_TEST_DROP"}}
+	env := h.BuildEnv()
+	if slices.Contains(env, "HLW_TEST_DROP=x") {
+		t.Error("HLW_TEST_DROP was not removed")
+	}
+	if !slices.Contains(env, "HLW_TEST_DROP_NOT=y") {
+		t.Error("a variable sharing the prefix was removed")
+	}
+}
+
+func TestValidateConfig_PickerAndUnsetRules(t *testing.T) {
+	ok := HarnessConfig{Executable: "claude", Endpoint: "http://x", MixedModels: true, UnsetEnvVars: []string{"A"}}
+	cases := map[string]struct {
+		change func(*HarnessConfig)
+		want   string
+	}{
+		"valid":          {func(*HarnessConfig) {}, ""},
+		"not claude":     {func(h *HarnessConfig) { h.Executable = "codex" }, "only works with Claude Code"},
+		"no endpoint":    {func(h *HarnessConfig) { h.Endpoint = "" }, "needs endpoint or modelURL"},
+		"model env vars": {func(h *HarnessConfig) { h.ModelEnvVars = []string{"M"} }, "modelEnvVars"},
+		"set and unset":  {func(h *HarnessConfig) { h.EnvVars = map[string]string{"A": "1"} }, "both envVars and unsetEnvVars"},
+		"bad name":       {func(h *HarnessConfig) { h.UnsetEnvVars = []string{"A=1"} }, "not a variable name"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := ok
+			tc.change(&h)
+			err := ValidateConfig(&RootConfig{Harnesses: map[string]HarnessConfig{"h": h}})
+			if tc.want == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("ValidateConfig() = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

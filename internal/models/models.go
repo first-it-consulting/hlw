@@ -12,12 +12,28 @@ import (
 	"time"
 )
 
+// optionalString reads a non-standard field that is only nice to have: a
+// server using the same name for something else must not break its model list.
+type optionalString string
+
+// UnmarshalJSON keeps a JSON string and ignores any other type.
+func (s *optionalString) UnmarshalJSON(data []byte) error {
+	var v string
+	if json.Unmarshal(data, &v) == nil {
+		*s = optionalString(v)
+	}
+	return nil
+}
+
 // Model represents an AI model available from an endpoint.
 type Model struct {
 	ID          string `json:"id"`
 	Name        string `json:"name,omitempty"`
 	DisplayName string `json:"display_name,omitempty"`
 	Type        string `json:"type,omitempty"`
+
+	// Alias is a short name some servers (mlx-serve) report for a long id.
+	Alias optionalString `json:"alias,omitempty"`
 
 	// Context window, under the two names OpenAI-compatible servers use for
 	// it. vLLM and oMLX report max_model_len; others report context_length.
@@ -36,6 +52,24 @@ func (m Model) ServesChat() bool {
 		return true
 	}
 	return slices.Contains(m.Capabilities, "chat")
+}
+
+// PickerLabel is a short name for menus: the server's alias, its display name,
+// or the last part of the id. A gateway's route prefix ("mlxs/org/model") is
+// kept in brackets, so models of different providers stay distinguishable.
+func (m Model) PickerLabel() string {
+	parts := strings.Split(m.ID, "/")
+	label := parts[len(parts)-1]
+	switch {
+	case m.Alias != "":
+		label = string(m.Alias)
+	case m.DisplayName != "":
+		label = m.DisplayName
+	}
+	if len(parts) > 1 {
+		label += " (" + parts[0] + ")"
+	}
+	return label
 }
 
 // Find returns the model with the given id.
