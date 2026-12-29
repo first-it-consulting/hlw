@@ -74,8 +74,10 @@ When reporting issues, please include:
 - Your environment (OS, Go version)
 - Relevant logs or screenshots
 
+Please report security problems privately, as described in
+[SECURITY.md](SECURITY.md), not in an issue.
+
 ## Code of Conduct
 
-- Be respectful and inclusive
-- Provide constructive feedback
-- Focus on what is best for the community
+Everyone taking part is expected to follow the
+[code of conduct](CODE_OF_CONDUCT.md).

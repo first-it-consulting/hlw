@@ -847,7 +847,9 @@ hlw/
 
 ## Contributing
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). Please report vulnerabilities privately, as
+described in [SECURITY.md](SECURITY.md).
 
 ## License
 

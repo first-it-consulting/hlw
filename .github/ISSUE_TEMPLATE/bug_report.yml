@@ -1,0 +1,79 @@
+name: Bug report
+description: Something does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Please remove API keys, tokens and internal
+        hostnames from everything you paste.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact `hlw` command.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: hlw version
+      description: Output of `hlw --version`.
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "macOS 15 on arm64, Ubuntu 24.04 on amd64"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - Claude Code
+        - Codex
+        - OpenCode
+        - pi
+        - Something else
+    validations:
+      required: true
+
+  - type: input
+    id: endpoint
+    attributes:
+      label: Model server or gateway
+      placeholder: "Ollama, LiteLLM, vLLM"
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Harness entry
+      description: |
+        The affected entry from `~/.config/hlw/config.json`, with any token
+        removed. `{{env:NAME}}` references can stay.
+      render: json
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: |
+        What hlw printed. It masks variables that look like credentials by name,
+        but can leave their last four characters visible, so check it before you
+        paste it.
+      render: text
