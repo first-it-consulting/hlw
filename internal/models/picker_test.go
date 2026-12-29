@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func testModels(n int) []Model {
@@ -15,26 +15,26 @@ func testModels(n int) []Model {
 	return out
 }
 
-func key(s string) tea.KeyMsg {
+func key(s string) tea.KeyPressMsg {
 	switch s {
 	case "up":
-		return tea.KeyMsg{Type: tea.KeyUp}
+		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "down":
-		return tea.KeyMsg{Type: tea.KeyDown}
+		return tea.KeyPressMsg{Code: tea.KeyDown}
 	case "pgup":
-		return tea.KeyMsg{Type: tea.KeyPgUp}
+		return tea.KeyPressMsg{Code: tea.KeyPgUp}
 	case "pgdown":
-		return tea.KeyMsg{Type: tea.KeyPgDown}
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
 	case "home":
-		return tea.KeyMsg{Type: tea.KeyHome}
+		return tea.KeyPressMsg{Code: tea.KeyHome}
 	case "end":
-		return tea.KeyMsg{Type: tea.KeyEnd}
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	default:
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+		return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 	}
 }
 
@@ -175,7 +175,7 @@ func TestPicker_CancelKeys(t *testing.T) {
 		t.Run(k, func(t *testing.T) {
 			p := newPicker(testModels(5), 5)
 			if k == "ctrl+c" {
-				p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+				p.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 			} else {
 				press(p, k)
 			}
@@ -230,7 +230,7 @@ func TestPicker_FilterWithNoMatchesDoesNotPanic(t *testing.T) {
 		t.Fatalf("expected no matches, got %d", len(p.shown))
 	}
 	press(p, "down", "up", "end", "home")
-	view := p.View()
+	view := p.render()
 	if !strings.Contains(view, "no models match") {
 		t.Errorf("expected an empty-state message, got:\n%s", view)
 	}
@@ -254,11 +254,24 @@ func TestPicker_ResizeKeepsCursorVisible(t *testing.T) {
 
 func TestPicker_ViewShowsScrollIndicators(t *testing.T) {
 	p := newPicker(testModels(20), 5)
-	if v := p.View(); !strings.Contains(v, "▼") || strings.Contains(v, "▲") {
+	if v := p.render(); !strings.Contains(v, "▼") || strings.Contains(v, "▲") {
 		t.Errorf("at the top expected ▼ only, got:\n%s", v)
 	}
 	press(p, "end")
-	if v := p.View(); !strings.Contains(v, "▲") || strings.Contains(v, "▼") {
+	if v := p.render(); !strings.Contains(v, "▲") || strings.Contains(v, "▼") {
 		t.Errorf("at the bottom expected ▲ only, got:\n%s", v)
+	}
+}
+
+func TestPicker_PasteGoesIntoTheFilter(t *testing.T) {
+	p := newPicker(testModels(5), 5)
+	p.Update(tea.PasteMsg{Content: "c"})
+	if len(p.shown) != 5 {
+		t.Errorf("paste outside the filter must be ignored, %d shown", len(p.shown))
+	}
+	press(p, "/")
+	p.Update(tea.PasteMsg{Content: "c\n"})
+	if len(p.shown) != 1 || p.shown[0].ID != "c" {
+		t.Errorf("shown = %+v, want only c", p.shown)
 	}
 }
