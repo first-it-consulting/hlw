@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The model picker uses version 2 of Bubble Tea and Lip Gloss. It now also
+  appears at once in terminals that do not answer status queries.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

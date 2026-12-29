@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
-// pickerChrome is the number of rows View renders around the option list:
+// pickerChrome is the number of rows render puts around the option list:
 // the title, a blank line, a blank line, and the help footer.
 const pickerChrome = 4
 
@@ -112,18 +112,23 @@ func (p *picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		p.resize(msg.Height - pickerChrome)
 		return p, nil
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		if p.filtering {
+			p.filter += strings.TrimSpace(msg.Content)
+			p.applyFilter()
+		}
+		return p, nil
+
+	case tea.KeyPressMsg:
 		// While filtering, printable keys edit the filter instead of
 		// acting as navigation shortcuts.
 		if p.filtering {
-			switch msg.Type {
-			case tea.KeyRunes, tea.KeySpace:
-				p.filter += string(msg.Runes)
-				if msg.Type == tea.KeySpace {
-					p.filter += " "
-				}
+			if msg.Text != "" {
+				p.filter += msg.Text
 				p.applyFilter()
 				return p, nil
+			}
+			switch msg.Code {
 			case tea.KeyBackspace:
 				if p.filter != "" {
 					p.filter = p.filter[:len(p.filter)-1]
@@ -183,7 +188,9 @@ func (p *picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
-func (p *picker) View() string {
+func (p *picker) View() tea.View { return tea.NewView(p.render()) }
+
+func (p *picker) render() string {
 	if p.chosen != nil || p.canceled {
 		// Leave no trace: the caller prints the outcome.
 		return ""
