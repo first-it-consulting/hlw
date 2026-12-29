@@ -138,3 +138,37 @@ func TestWriteSettingsFile(t *testing.T) {
 		t.Errorf("cleanup did not remove %s", path)
 	}
 }
+
+func TestWithClaudeModelsPutsClaudeFirstAndSkipsNonChat(t *testing.T) {
+	got := withClaudeModels([]models.Model{
+		{ID: "mlxs/chat", Capabilities: []string{"chat"}},
+		{ID: "mlxs/tts", Capabilities: []string{"audio"}},
+		{ID: "litellm/unknown"},
+	})
+	var ids []string
+	for _, m := range got {
+		ids = append(ids, m.ID)
+	}
+	want := []string{"claude", "opus", "sonnet", "haiku", "fable", "mlxs/chat", "litellm/unknown"}
+	if !slices.Equal(ids, want) {
+		t.Errorf("ids = %v, want %v", ids, want)
+	}
+}
+
+func TestHasModelFlag(t *testing.T) {
+	cases := []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--model", "x"}, true},
+		{[]string{"-p", "hi", "--model=x"}, true},
+		{[]string{"-p", "which --model?"}, false},
+		{[]string{"--model-foo"}, false},
+		{nil, false},
+	}
+	for _, tc := range cases {
+		if got := hasModelFlag(tc.args); got != tc.want {
+			t.Errorf("hasModelFlag(%v) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}

@@ -61,6 +61,24 @@ type HarnessConfig struct {
 	// which otherwise override the environment hlw exports. Only Claude Code
 	// understands --settings.
 	EnvViaSettings bool `json:"envViaSettings,omitempty"`
+
+	// UnsetEnvVars names inherited environment variables the agent must not
+	// see. An API key exported in the shell, for example, takes precedence
+	// over Claude Code's own login.
+	UnsetEnvVars []string `json:"unsetEnvVars,omitempty"`
+
+	// MixedModels adds the endpoint's chat models to Claude Code's own
+	// /model picker, through a --settings file, and Claude's models to the
+	// picker at launch. For gateways that serve both.
+	MixedModels bool `json:"mixedModels,omitempty"`
+
+	// pickerModels is the fetched list, kept for SettingsJSON.
+	pickerModels []models.Model
+}
+
+// NeedsSettingsFile reports whether the launch passes a --settings file.
+func (h *HarnessConfig) NeedsSettingsFile() bool {
+	return h.EnvViaSettings || len(h.pickerModels) > 0
 }
 
 // Placeholder names usable inside ModelArgs, written as {{name}}.
@@ -154,8 +172,25 @@ func validateHarness(name string, harness *HarnessConfig) error {
 	if harness.EnvViaSettings && filepath.Base(harness.Executable) != "claude" {
 		return fmt.Errorf("harness %q: envViaSettings only works with Claude Code (executable \"claude\")", name)
 	}
+	if harness.MixedModels && filepath.Base(harness.Executable) != "claude" {
+		return fmt.Errorf("harness %q: mixedModels only works with Claude Code (executable \"claude\")", name)
+	}
+	if harness.MixedModels && len(harness.ModelEnvVars) > 0 {
+		return fmt.Errorf("harness %q: mixedModels lists every model, so modelEnvVars has no selected model to use", name)
+	}
+	for _, key := range harness.UnsetEnvVars {
+		if key == "" || strings.Contains(key, "=") {
+			return fmt.Errorf("harness %q: unsetEnvVars contains %q, which is not a variable name", name, key)
+		}
+		if _, ok := harness.EnvVars[key]; ok {
+			return fmt.Errorf("harness %q: %q is in both envVars and unsetEnvVars", name, key)
+		}
+	}
 	// Model wiring is only reachable when there is a model list to pick from.
 	if harness.ModelListURL() == "" {
+		if harness.MixedModels {
+			return fmt.Errorf("harness %q: mixedModels needs endpoint or modelURL to be set", name)
+		}
 		if len(harness.ModelEnvVars) > 0 {
 			return fmt.Errorf("harness %q: modelEnvVars needs endpoint or modelURL to be set", name)
 		}
@@ -291,7 +326,10 @@ func (h *HarnessConfig) resolveEnvVars() (map[string]string, []string) {
 
 func (h *HarnessConfig) BuildEnv() []string {
 	resolved := h.ResolvedEnvVars()
-	env := os.Environ()
+	env := slices.DeleteFunc(os.Environ(), func(e string) bool {
+		name, _, _ := strings.Cut(e, "=")
+		return slices.Contains(h.UnsetEnvVars, name)
+	})
 	for _, k := range h.SortedEnvVars() {
 		v, ok := resolved[k]
 		if !ok {
@@ -366,10 +404,22 @@ func expandPlaceholders(arg string, vars map[string]string) (string, bool) {
 
 // ApplyModelList records the fetched model ids in the harness environment,
 // comma-separated, for harnesses that read their model list from the
-// environment (ModelListEnvVar). No-op when the harness opts out or the list
-// is missing, so a failed fetch leaves the variable unset.
+// environment (ModelListEnvVar), and keeps them for the /model picker
+// (MixedModels). No-op when the harness opts out or the list is
+// missing, so a failed fetch leaves the variable unset.
 func (h *HarnessConfig) ApplyModelList(list *models.ModelList) {
-	if list == nil || h.ModelListEnvVar == "" {
+	if list == nil {
+		return
+	}
+	if h.MixedModels {
+		h.pickerModels = nil
+		for _, m := range list.Models {
+			if m.ServesChat() {
+				h.pickerModels = append(h.pickerModels, m)
+			}
+		}
+	}
+	if h.ModelListEnvVar == "" {
 		return
 	}
 	ids := make([]string, 0, len(list.Models))
@@ -437,8 +487,39 @@ func ConfigPath() string {
 	return filepath.Join(home, DefaultConfigDir, DefaultConfigFile)
 }
 
-// SettingsJSON returns the Claude Code settings document carrying the
-// resolved envVars, for passing with --settings.
+// pickerOption is one row of Claude Code's modelPicker setting.
+type pickerOption struct {
+	Model       string `json:"model"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// SettingsJSON returns the Claude Code settings document for --settings: the
+// resolved envVars and the endpoint's models as extra /model
+// rows (MixedModels). The built-in Claude rows stay.
 func (h *HarnessConfig) SettingsJSON() ([]byte, error) {
-	return json.MarshalIndent(map[string]any{"env": h.ResolvedEnvVars()}, "", "  ")
+	settings := map[string]any{}
+	// A file written only for the /model rows leaves the env to the process.
+	if h.EnvViaSettings || !h.MixedModels {
+		settings["env"] = h.ResolvedEnvVars()
+	}
+	if len(h.pickerModels) > 0 {
+		labels := make(map[string]int, len(h.pickerModels))
+		for _, m := range h.pickerModels {
+			labels[m.PickerLabel()]++
+		}
+		options := make([]pickerOption, 0, len(h.pickerModels))
+		for _, m := range h.pickerModels {
+			o := pickerOption{Model: m.ID, Label: m.PickerLabel()}
+			if labels[o.Label] > 1 {
+				o.Label = m.ID // only the full id tells them apart
+			}
+			if cw := m.ContextWindow(); cw > 0 {
+				o.Description = fmt.Sprintf("%dk context", cw/1000)
+			}
+			options = append(options, o)
+		}
+		settings["modelPicker"] = map[string]any{"options": options}
+	}
+	return json.MarshalIndent(settings, "", "  ")
 }

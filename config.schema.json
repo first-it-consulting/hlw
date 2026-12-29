@@ -76,6 +76,18 @@
           "description": "Claude Code only. Also pass the resolved envVars and the selected model to the agent as a --settings file, so they win over the env block in ~/.claude/settings.json and project settings. Managed (enterprise) settings still take precedence.",
           "default": false
         },
+        "unsetEnvVars": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Inherited environment variables to remove before launching the agent, e.g. an ANTHROPIC_API_KEY that would take precedence over Claude Code's own login."
+        },
+        "mixedModels": {
+          "type": "boolean",
+          "description": "Claude Code only. Add the endpoint's chat models to Claude Code's /model picker through a --settings file, and Claude's own models to the picker shown at launch. For gateways that serve both.",
+          "default": false
+        },
         "modelAuthToken": {
           "type": "string",
           "description": "Bearer token sent when fetching the model list. Supports {{env:NAME}} so the secret can live in the environment rather than this file. Omitted means the request is sent unauthenticated - there is no implicit token lookup."

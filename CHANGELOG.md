@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `mixedModels` harness option (Claude Code only): adds the endpoint's
+  chat models to Claude Code's `/model` picker, and Claude's own models to the
+  picker at launch, for gateways that serve both.
+- `unsetEnvVars` harness option: removes inherited environment variables, such
+  as an exported `ANTHROPIC_API_KEY` that would replace Claude Code's login.
+
 ## [0.1.7] - 2026-12-12
 
 ### Added

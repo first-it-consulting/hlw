@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -107,5 +108,20 @@ func TestUnreachable(t *testing.T) {
 
 	if Unreachable(nil) {
 		t.Error("nil error is not unreachable")
+	}
+}
+
+func TestModelListToleratesUnexpectedAlias(t *testing.T) {
+	var list ModelList
+	data := `{"data":[{"id":"a","alias":["x","y"]},{"id":"b","alias":null},{"id":"org/c","alias":"short"}]}`
+	if err := json.Unmarshal([]byte(data), &list); err != nil {
+		t.Fatalf("an odd alias must not break the list: %v", err)
+	}
+	var labels []string
+	for _, m := range list.Models {
+		labels = append(labels, m.PickerLabel())
+	}
+	if got := strings.Join(labels, "|"); got != "a|b|short (org)" {
+		t.Errorf("labels = %s", got)
 	}
 }

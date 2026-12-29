@@ -34,7 +34,7 @@ func SelectModel(models []Model) (Model, error) {
 		return models[0], nil
 	}
 
-	if isInteractive() {
+	if Interactive() {
 		m, err := selectInteractive(models)
 		if err == nil {
 			return m, nil
@@ -49,7 +49,8 @@ func SelectModel(models []Model) (Model, error) {
 	return selectNumbered(models)
 }
 
-func isInteractive() bool {
+// Interactive reports whether there is a terminal to ask the user on.
+func Interactive() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 }
 
