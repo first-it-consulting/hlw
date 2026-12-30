@@ -22,7 +22,7 @@
   <h2>Flags</h2>
   <ul>
     <li><code>--dry-run</code>: resolve version + platform, download and verify the checksum, but don't install.</li>
-    <li><code>--prefix=DIR</code>: install to a specific directory (default: <code>~/.local/bin</code>). Requires write access.</li>
+    <li><code>--prefix=DIR</code>: install to a specific directory (default: <code>~/.local/bin</code> if it exists, otherwise <code>/usr/local/bin</code>). Requires write access.</li>
     <li><code>--version=VER</code>: pin a specific version (default: latest release tag).</li>
   </ul>
   <h2>What it does</h2>
@@ -30,7 +30,8 @@
     <li>Detects your platform (darwin/linux, arm64/amd64).</li>
     <li>Fetches the latest release tag from GitHub.</li>
     <li>Downloads the platform tarball and verifies its SHA-256 against the release's checksums.</li>
-    <li>Copies the binary to your chosen prefix (or a writable temp dir if you lack permissions).</li>
+    <li>Copies the binary to your chosen prefix, or stops with a hint if that folder is not writable.</li>
+    <li>Sets up the pi and opencode integrations if those agents are installed (skip with <code>HLW_NO_AGENT_SETUP=1</code>).</li>
   </ol>
 </body>
 </html>
