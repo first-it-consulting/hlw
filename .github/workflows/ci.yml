@@ -54,6 +54,18 @@ jobs:
           cp config.example.json "$RUNNER_TEMP/home/.config/hlw/config.json"
           HOME="$RUNNER_TEMP/home" ./hlw list
 
+      # Piped like the README says, which is not the same as running the file.
+      # The version is passed in because anonymous GitHub API calls from shared
+      # runners can hit the rate limit.
+      - name: Installer works when piped to bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          bash -s -- --dry-run --version="${tag#v}" < install.sh
+          bash -s -- --prefix="$RUNNER_TEMP/bin" --version="${tag#v}" < install.sh
+          "$RUNNER_TEMP/bin/hlw" --version
+
   release-candidate:
     name: Release candidate
     needs: check

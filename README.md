@@ -48,13 +48,13 @@ curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash
 Or pin a version:
 
 ```bash
-curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash --version=0.1.4
+curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash -s -- --version=0.1.4
 ```
 
 Dry-run to inspect without installing:
 
 ```bash
-curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash --dry-run
+curl -fsSL https://hlw.first-it-consulting.com/install.sh | bash -s -- --dry-run
 ```
 
 ### Agent integrations

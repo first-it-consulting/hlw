@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The model picker uses version 2 of Bubble Tea and Lip Gloss. It now also
   appears at once in terminals that do not answer status queries.
 
+### Fixed
+
+- `install.sh` works when piped to `bash`, as documented; it stopped with
+  `BASH_SOURCE[0]: unbound variable`. It now also supports ARM Linux
+  (`aarch64`) and macOS versions without `sha256sum`.
+- The documented installer options need `bash -s --` in front of them.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
