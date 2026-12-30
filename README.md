@@ -15,7 +15,7 @@ variables it needs, where to fetch its model list, and how that agent expects to
 be told which model to use. `hlw` fetches the list, shows a picker, and execs the
 agent with everything wired up.
 
-> **Status:** early but working. No tagged releases yet, so install from source.
+> **Status:** early but working. See [Installation](#installation).
 > The config format may still change.
 
 ## Why
@@ -830,6 +830,7 @@ Two workflows, and neither runs on a plain branch push:
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | pull request to `main` | gofmt, `go vet`, `go mod tidy` check, `go test -race`, validates `config.example.json`, then builds a **release candidate** and attaches it to the run as `hlw-<version>-rc.<run>` |
 | [`release.yml`](.github/workflows/release.yml) | push to `main` | re-runs the checks, then builds, tags `v<VERSION>` and publishes a GitHub release with all four binaries and checksums |
+| [`website.yml`](.github/workflows/website.yml) | push to `main` that changes `install.sh` or `index.html` | copies both to the `gh-pages` branch, which serves hlw.first-it-consulting.com, and checks that the site delivers them |
 
 The version lives in [`VERSION`](VERSION). The release job is idempotent: if
 `v<VERSION>` already exists it builds and stops, so ordinary merges do not cut a

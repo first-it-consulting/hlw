@@ -1,0 +1,68 @@
+name: Website
+
+# hlw.first-it-consulting.com is served from the gh-pages branch. This copies
+# the installer and the landing page there whenever they change on main, so the
+# published installer cannot fall behind.
+on:
+  push:
+    branches: [main]
+    paths:
+      - install.sh
+      - index.html
+      - .github/workflows/website.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: website
+
+jobs:
+  publish:
+    name: Publish installer
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Copy the files to gh-pages
+        run: |
+          cp install.sh index.html site/
+          cd site
+          git add install.sh index.html
+          if git diff --cached --quiet; then
+            echo "gh-pages is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: publish installer from ${GITHUB_SHA::7}"
+          git push origin HEAD:gh-pages
+
+      # A push made with the workflow's own token does not start a Pages build.
+      - name: Build the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds"
+
+      - name: Check the published files
+        run: |
+          site="https://$(cat CNAME)"
+          for _ in $(seq 1 30); do
+            if curl -fsSL "$site/install.sh?run=$RANDOM" | cmp -s - install.sh &&
+               curl -fsSL "$site/?run=$RANDOM" | cmp -s - index.html; then
+              echo "$site serves the current files"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "$site does not serve the current files yet"
+          exit 1
