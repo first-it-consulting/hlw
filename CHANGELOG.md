@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-31
+
+### Added
+
+- `hlw config check [file]` lists every problem in the config file at once, with
+  the line of a JSON error. It also warns about unknown options, harnesses
+  defined twice, missing executables and unset environment variables.
+
 ### Changed
 
 - The model picker uses version 2 of Bubble Tea and Lip Gloss. It now also

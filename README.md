@@ -578,6 +578,31 @@ Configured harnesses (8):
     Description: Pi via Ollama
 ```
 
+### Check the config file
+
+```bash
+hlw config check               # the file hlw uses
+hlw config check new.json      # another one, before you put it in place
+```
+
+One mistake makes `hlw` reject the whole file, so check it after editing. The
+command lists every problem, not only the first:
+
+```
+Checking /Users/me/.config/hlw/config.json
+
+  error: harness "codex": modelArgs needs endpoint or modelURL to be set
+  warning: harness "claude": unknown option "modelArg" is ignored
+
+2 harnesses, 1 error, 1 warning
+Error: hlw cannot use this config file
+```
+
+Errors set the exit code to 1. Warnings do not: they point out unknown options,
+harnesses defined twice, executables that are not installed and environment
+variables that are not set in this shell. Nothing is changed or started, and the
+endpoints are not contacted.
+
 ### Launch an agent
 
 ```bash
@@ -764,6 +789,23 @@ gateway's; `hlw launch claude-mix <model>` skips the question. Without a
 terminal, or with `--model`, it does not ask. All models are also in `/model`, to
 switch during the session. There, press `s` to use a model for this session only: Enter also saves it
 as the default for new sessions, and a plain `claude` cannot reach it.
+
+The Claude Code extension in VS Code always lists Claude's models and has room
+for one more. No special option is needed, only the variables it reads:
+
+```json
+"code-mix": {
+  "executable": "code",
+  "args": ["."],
+  "endpoint": "http://127.0.0.1:8082",
+  "envVars": { "ANTHROPIC_BASE_URL": "{{endpoint}}" },
+  "unsetEnvVars": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+  "modelEnvVars": ["ANTHROPIC_MODEL", "ANTHROPIC_CUSTOM_MODEL_OPTION"]
+}
+```
+
+VS Code starts with the model you pick and keeps it in the list next to
+Claude's. Quit VS Code before launching: an open window keeps its old model.
 
 **Claude Code under a company (managed) policy.** Organisations can deploy a
 managed settings file: on macOS

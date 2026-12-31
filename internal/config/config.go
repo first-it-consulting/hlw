@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,103 +143,113 @@ func LoadConfig() (*RootConfig, error) {
 		return nil, fmt.Errorf("failed to parse config file %s: %w", configPath, err)
 	}
 	if err := ValidateConfig(&config); err != nil {
-		return nil, fmt.Errorf("invalid config: %w", err)
+		return nil, fmt.Errorf("invalid config: %w\nRun \"hlw config check\" to list every problem", err)
 	}
 	return &config, nil
 }
 
+var errNoHarnesses = errors.New("no harnesses configured")
+
+// ValidateConfig returns the first problem that makes the config unusable.
+// Check lists all of them.
 func ValidateConfig(config *RootConfig) error {
 	if config == nil {
 		return fmt.Errorf("config is nil")
 	}
 	if len(config.Harnesses) == 0 {
-		return fmt.Errorf("no harnesses configured")
+		return errNoHarnesses
 	}
 	// Iterate in sorted order so a config with several problems always
 	// reports the same one first.
 	for _, name := range sortedKeys(config.Harnesses) {
 		harness := config.Harnesses[name]
-		if err := validateHarness(name, &harness); err != nil {
-			return err
+		if problems := harnessProblems(name, &harness); len(problems) > 0 {
+			return problems[0]
 		}
 	}
 	return nil
 }
 
-func validateHarness(name string, harness *HarnessConfig) error {
+// harnessProblems returns everything that makes hlw reject a harness, in a
+// stable order.
+func harnessProblems(name string, harness *HarnessConfig) []error {
+	var problems []error
+	add := func(format string, args ...any) {
+		problems = append(problems, fmt.Errorf(format, args...))
+	}
 	if harness.Executable == "" {
-		return fmt.Errorf("harness %q: executable is required", name)
+		add("harness %q: executable is required", name)
 	}
 	if harness.EnvViaSettings && filepath.Base(harness.Executable) != "claude" {
-		return fmt.Errorf("harness %q: envViaSettings only works with Claude Code (executable \"claude\")", name)
+		add("harness %q: envViaSettings only works with Claude Code (executable \"claude\")", name)
 	}
 	if harness.MixedModels && filepath.Base(harness.Executable) != "claude" {
-		return fmt.Errorf("harness %q: mixedModels only works with Claude Code (executable \"claude\")", name)
+		add("harness %q: mixedModels only works with Claude Code (executable \"claude\")", name)
 	}
 	if harness.MixedModels && len(harness.ModelEnvVars) > 0 {
-		return fmt.Errorf("harness %q: mixedModels lists every model, so modelEnvVars has no selected model to use", name)
+		add("harness %q: mixedModels lists every model, so modelEnvVars has no selected model to use", name)
 	}
 	for _, key := range harness.UnsetEnvVars {
 		if key == "" || strings.Contains(key, "=") {
-			return fmt.Errorf("harness %q: unsetEnvVars contains %q, which is not a variable name", name, key)
+			add("harness %q: unsetEnvVars contains %q, which is not a variable name", name, key)
 		}
 		if _, ok := harness.EnvVars[key]; ok {
-			return fmt.Errorf("harness %q: %q is in both envVars and unsetEnvVars", name, key)
+			add("harness %q: %q is in both envVars and unsetEnvVars", name, key)
 		}
 	}
 	// Model wiring is only reachable when there is a model list to pick from.
 	if harness.ModelListURL() == "" {
 		if harness.MixedModels {
-			return fmt.Errorf("harness %q: mixedModels needs endpoint or modelURL to be set", name)
+			add("harness %q: mixedModels needs endpoint or modelURL to be set", name)
 		}
 		if len(harness.ModelEnvVars) > 0 {
-			return fmt.Errorf("harness %q: modelEnvVars needs endpoint or modelURL to be set", name)
+			add("harness %q: modelEnvVars needs endpoint or modelURL to be set", name)
 		}
 		if len(harness.ModelArgs) > 0 {
-			return fmt.Errorf("harness %q: modelArgs needs endpoint or modelURL to be set", name)
+			add("harness %q: modelArgs needs endpoint or modelURL to be set", name)
 		}
 		if harness.ModelListEnvVar != "" {
-			return fmt.Errorf("harness %q: modelListEnvVar needs endpoint or modelURL to be set", name)
+			add("harness %q: modelListEnvVar needs endpoint or modelURL to be set", name)
 		}
 	}
 	for _, arg := range harness.ModelArgs {
 		for _, match := range placeholderPattern.FindAllStringSubmatch(arg, -1) {
 			if !knownPlaceholders[match[1]] {
-				return fmt.Errorf("harness %q: unknown placeholder %q in modelArgs (known: {{model}}, {{contextWindow}}, {{endpoint}})", name, match[0])
+				add("harness %q: unknown placeholder %q in modelArgs (known: {{model}}, {{contextWindow}}, {{endpoint}})", name, match[0])
 			}
 		}
 	}
 	if m := mistypedPlaceholder.FindString(harness.ModelAuthToken); m != "" {
-		return fmt.Errorf("harness %q: modelAuthToken contains %s; placeholders are written {{name}}, not ((name))", name, m)
+		add("harness %q: modelAuthToken contains %s; placeholders are written {{name}}, not ((name))", name, m)
 	}
 	for _, match := range placeholderPattern.FindAllStringSubmatch(harness.ModelAuthToken, -1) {
 		if strings.HasPrefix(match[1], envPlaceholderPrefix) {
 			continue
 		}
 		if !envPlaceholders[match[1]] {
-			return fmt.Errorf("harness %q: placeholder %q is not available in modelAuthToken (known: {{endpoint}}, {{env:NAME}})", name, match[0])
+			add("harness %q: placeholder %q is not available in modelAuthToken (known: {{endpoint}}, {{env:NAME}})", name, match[0])
 		}
 		if harness.Endpoint == "" {
-			return fmt.Errorf("harness %q: modelAuthToken uses {{endpoint}} but no endpoint is set", name)
+			add("harness %q: modelAuthToken uses {{endpoint}} but no endpoint is set", name)
 		}
 	}
 	for _, key := range harness.SortedEnvVars() {
 		if m := mistypedPlaceholder.FindString(harness.EnvVars[key]); m != "" {
-			return fmt.Errorf("harness %q: envVars %q contains %s; placeholders are written {{name}}, not ((name))", name, key, m)
+			add("harness %q: envVars %q contains %s; placeholders are written {{name}}, not ((name))", name, key, m)
 		}
 		for _, match := range placeholderPattern.FindAllStringSubmatch(harness.EnvVars[key], -1) {
 			if strings.HasPrefix(match[1], envPlaceholderPrefix) {
 				continue
 			}
 			if !envPlaceholders[match[1]] {
-				return fmt.Errorf("harness %q: placeholder %q is not available in envVars %q (known: {{endpoint}}, {{env:NAME}})", name, match[0], key)
+				add("harness %q: placeholder %q is not available in envVars %q (known: {{endpoint}}, {{env:NAME}})", name, match[0], key)
 			}
 			if harness.Endpoint == "" {
-				return fmt.Errorf("harness %q: envVars %q uses {{endpoint}} but no endpoint is set", name, key)
+				add("harness %q: envVars %q uses {{endpoint}} but no endpoint is set", name, key)
 			}
 		}
 	}
-	return nil
+	return problems
 }
 
 // ModelListURL returns the URL the model list is fetched from, or "" when the
